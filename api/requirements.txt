@@ -1,0 +1,22 @@
+# ============================================================
+# triage-ia/api — Dependencias Python de la API REST
+# ============================================================
+
+# Web framework
+flask==3.0.3
+flask-cors==4.0.1
+
+# PostgreSQL (driver binario, sin compilación adicional)
+psycopg2-binary==2.9.10
+
+# Seguridad — hash de contraseñas (incluido en Werkzeug, que viene con Flask)
+werkzeug==3.0.3
+
+# Variables de entorno
+python-dotenv==1.0.1
+
+# Servidor WSGI para producción
+gunicorn==22.0.0
+
+# Mock HCE (mismo servidor Flask, sin deps adicionales)
+# flask ya cubre las necesidades del mock

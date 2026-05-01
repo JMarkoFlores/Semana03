@@ -1,0 +1,184 @@
+{
+  "name": "Triaje IA — Notificación Alertas Críticas",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "triaje-alerta",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000001",
+      "name": "Webhook Triaje",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "triage-alerta-webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-nivel-urgente",
+              "leftValue": "={{ $json.nivel_triaje }}",
+              "rightValue": 2,
+              "operator": {
+                "type": "number",
+                "operation": "lte",
+                "name": "filter.operator.lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000002",
+      "name": "Es Critico o Alto?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  t.id            AS triaje_id,\n  t.fecha_triaje,\n  t.motivo_consulta,\n  t.nivel_triaje,\n  t.descripcion_nivel,\n  t.estado,\n  t.temperatura_c,\n  t.presion_sistolica,\n  t.presion_diastolica,\n  t.frecuencia_cardiaca,\n  t.saturacion_o2,\n  t.escala_dolor,\n  p.nombres       AS paciente_nombres,\n  p.apellidos     AS paciente_apellidos,\n  p.documento_tipo,\n  p.documento_numero,\n  p.telefono      AS paciente_telefono,\n  p.grupo_sanguineo,\n  p.alergias_conocidas,\n  u.nombre        AS profesional_nombre,\n  u.apellido      AS profesional_apellido,\n  u.email         AS profesional_email\nFROM   triajes t\nJOIN   pacientes p  ON p.id = t.paciente_id\nJOIN   usuarios  u  ON u.id = t.usuario_id\nWHERE  t.id = '{{ $json.triaje_id }}'",
+        "additionalFields": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000003",
+      "name": "Obtener Detalle Triaje",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [720, 180],
+      "credentials": {
+        "postgres": {
+          "id": "pg-triage-credential",
+          "name": "PostgreSQL Triage"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst nivel = item.nivel_triaje === 1 ? '🔴 CRITICO' : '🟠 ALTO';\nconst fecha = new Date(item.fecha_triaje).toLocaleString('es-PE');\n\nconst asunto = `[ALERTA TRIAGE] Nivel ${nivel} - ${item.paciente_nombres} ${item.paciente_apellidos}`;\n\nconst cuerpo = `\nALERTA DE TRIAJE - ATENCIÓN PRIORITARIA\n${'='.repeat(50)}\n\nNIVEL DE URGENCIA : ${nivel}\nDESCRIPCIÓN       : ${item.descripcion_nivel}\nFECHA Y HORA      : ${fecha}\n\n--- PACIENTE ---\nNombre    : ${item.paciente_nombres} ${item.paciente_apellidos}\nDocumento : ${item.documento_tipo} ${item.documento_numero}\nTeléfono  : ${item.paciente_telefono || 'No registrado'}\nGrupo Sanguíneo : ${item.grupo_sanguineo || 'No registrado'}\nAlergias  : ${item.alergias_conocidas || 'Sin alergias conocidas'}\n\n--- SIGNOS VITALES ---\nP. Arterial : ${item.presion_sistolica}/${item.presion_diastolica} mmHg\nFrec. Card. : ${item.frecuencia_cardiaca} lpm\nTemperatura : ${item.temperatura_c} °C\nSat. O₂     : ${item.saturacion_o2} %\nDolor       : ${item.escala_dolor}/10\n\n--- MOTIVO DE CONSULTA ---\n${item.motivo_consulta}\n\n--- PROFESIONAL A CARGO ---\n${item.profesional_nombre} ${item.profesional_apellido}\n${item.profesional_email}\n\nID Triaje: ${item.triaje_id}\nSistema: Triaje Clínico IA\n`;\n\nreturn [{ json: { ...item, asunto, cuerpo } }];"
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000004",
+      "name": "Formatear Alerta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 180]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SMTP_FROM }}",
+        "toEmail": "={{ $env.ALERT_EMAIL_TO }}",
+        "subject": "={{ $json.asunto }}",
+        "emailType": "text",
+        "message": "={{ $json.cuerpo }}",
+        "options": {
+          "ccEmail": "={{ $env.ALERT_EMAIL_CC }}"
+        }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000005",
+      "name": "Enviar Alerta Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1200, 180],
+      "credentials": {
+        "smtp": {
+          "id": "smtp-triage-credential",
+          "name": "SMTP Triage"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO logs_auditoria\n  (accion, tabla_afectada, registro_id, resultado, mensaje)\nVALUES\n  ('ALERTA_EMAIL_ENVIADA', 'triajes', '{{ $json.triaje_id }}',\n   'exito', 'Alerta de nivel {{ $json.nivel_triaje }} enviada a {{ $env.ALERT_EMAIL_TO }}')",
+        "additionalFields": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000006",
+      "name": "Registrar Auditoria",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [1440, 180],
+      "credentials": {
+        "postgres": {
+          "id": "pg-triage-credential",
+          "name": "PostgreSQL Triage"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "a1b2c3d4-0001-0001-0001-000000000007",
+      "name": "Nivel No Urgente",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [720, 440]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, mensaje: 'Alerta procesada' }) }}"
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000008",
+      "name": "Responder OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1680, 180]
+    }
+  ],
+  "connections": {
+    "Webhook Triaje": {
+      "main": [
+        [{ "node": "Es Critico o Alto?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Es Critico o Alto?": {
+      "main": [
+        [{ "node": "Obtener Detalle Triaje", "type": "main", "index": 0 }],
+        [{ "node": "Nivel No Urgente",       "type": "main", "index": 0 }]
+      ]
+    },
+    "Obtener Detalle Triaje": {
+      "main": [
+        [{ "node": "Formatear Alerta", "type": "main", "index": 0 }]
+      ]
+    },
+    "Formatear Alerta": {
+      "main": [
+        [{ "node": "Enviar Alerta Email", "type": "main", "index": 0 }]
+      ]
+    },
+    "Enviar Alerta Email": {
+      "main": [
+        [{ "node": "Registrar Auditoria", "type": "main", "index": 0 }]
+      ]
+    },
+    "Registrar Auditoria": {
+      "main": [
+        [{ "node": "Responder OK", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "wf-notificacion-alertas",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "triage-ia-instance"
+  },
+  "tags": [{ "name": "triage-ia" }, { "name": "alertas" }],
+  "_readme": {
+    "descripcion": "Recibe un POST en /webhook/triaje-alerta con { triaje_id, nivel_triaje }. Si nivel <= 2 (critico=1, alto=2) consulta PostgreSQL, formatea la alerta y envía email.",
+    "credenciales_requeridas": ["PostgreSQL Triage", "SMTP Triage"],
+    "variables_entorno": ["SMTP_FROM", "ALERT_EMAIL_TO", "ALERT_EMAIL_CC"]
+  }
+}
