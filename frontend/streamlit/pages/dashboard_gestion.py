@@ -22,7 +22,7 @@ from fpdf import FPDF
 matplotlib.use("Agg")
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from utils import get_conn, registrar_auditoria, requiere_login, usuario_activo
+from utils import get_conn, registrar_auditoria, requiere_login, usuario_activo, set_custom_css, mostrar_sidebar
 
 import psycopg2.extras
 
@@ -45,6 +45,10 @@ def _safe(text) -> str:
 # -----------------------------------------------------------------------------
 requiere_login()
 _U = usuario_activo()
+
+# Inyectar estilos y mostrar sidebar
+set_custom_css()
+mostrar_sidebar()
 
 # =============================================================================
 # CONSULTAS SQL
@@ -290,29 +294,39 @@ def generar_pdf_gestion(
 # =============================================================================
 # INTERFAZ STREAMLIT
 # =============================================================================
-st.title("📈 Dashboard de Gestión")
-st.markdown("Métricas agregadas, tendencias e indicadores de calidad del sistema.")
+st.markdown(
+    """
+    <div style="margin-bottom: 2rem;">
+        <h1 style="margin-bottom: 0.5rem;">📈 Dashboard de Gestión</h1>
+        <p style="color: #64748b; font-size: 1.1rem;">Análisis estratégico, rendimiento y calidad del sistema de triaje.</p>
+    </div>
+    """,
+    unsafe_allow_html=True
+)
 
-# Selector de período
-st.sidebar.markdown("### Período de análisis")
+# Selector de período en la barra lateral
+st.sidebar.markdown("### 🗓️ Período de Análisis")
 fecha_hasta = st.sidebar.date_input("Hasta", value=date.today())
 fecha_desde = st.sidebar.date_input(
     "Desde", value=date.today() - timedelta(days=365), max_value=fecha_hasta
 )
+st.sidebar.markdown("---")
+st.sidebar.markdown("### ⚙️ Configuración")
 meses_tendencia  = st.sidebar.slider("Meses de tendencia", 3, 24, 12)
-dias_profesional = st.sidebar.slider("Días para ranking profesionales", 7, 90, 30)
+dias_profesional = st.sidebar.slider("Ranking (días)", 7, 90, 30)
 
 # Cargar datos
-with st.spinner("Cargando métricas…"):
+with st.spinner("Procesando métricas de gestión..."):
     kpis          = cargar_kpis_periodo(fecha_desde, fecha_hasta)
     tendencia     = cargar_tendencia_mensual(meses_tendencia)
     profesionales = cargar_por_profesional(dias_profesional)
     calidad_ia    = cargar_calidad_ia(fecha_desde, fecha_hasta)
 
 # --- KPIs ---
-st.markdown("---")
-st.subheader("Indicadores Clave del Período")
+st.markdown("<br>", unsafe_allow_html=True)
+st.markdown("### Indicadores Clave")
 k1, k2, k3, k4, k5 = st.columns(5)
+
 tasa_urg = (
     f"{kpis.get('urgentes', 0) / kpis['total_triajes'] * 100:.1f}%"
     if kpis.get("total_triajes") else "0%"
@@ -320,16 +334,21 @@ tasa_urg = (
 conf_val   = kpis.get("confianza_pct")
 avg_ia_val = kpis.get("avg_ia_ms")
 
-k1.metric("Total Triajes",      kpis.get("total_triajes", 0))
-k2.metric("Pacientes únicos",   kpis.get("pacientes_unicos", 0))
-k3.metric("Tasa urgencia",      tasa_urg)
-k4.metric("Confianza IA prom.", f"{conf_val}%"   if conf_val   is not None else "Sin datos")
-k5.metric("Tiempo IA prom.",    f"{avg_ia_val} ms" if avg_ia_val is not None else "Sin datos")
+with k1:
+    st.metric("Total Triajes", kpis.get("total_triajes", 0))
+with k2:
+    st.metric("Pacientes Únicos", kpis.get("pacientes_unicos", 0))
+with k3:
+    st.metric("Tasa Urgencia", tasa_urg)
+with k4:
+    st.metric("Confianza IA", f"{conf_val}%" if conf_val is not None else "—")
+with k5:
+    st.metric("Tiempo IA", f"{avg_ia_val} ms" if avg_ia_val is not None else "—")
 
 st.markdown("---")
 
 # --- Tendencia mensual ---
-st.subheader("Tendencia Mensual de Triajes")
+st.markdown("### Tendencia Mensual")
 if tendencia:
     meses  = [r["mes"]       for r in tendencia]
     totals = [r["total"]     for r in tendencia]
@@ -337,25 +356,24 @@ if tendencia:
     atend  = [r["atendidos"] for r in tendencia]
 
     fig_tend = go.Figure()
-    fig_tend.add_trace(go.Scatter(x=meses, y=totals, name="Total",
-                                  mode="lines+markers", line=dict(color="#3498db", width=2)))
+    fig_tend.add_trace(go.Scatter(x=meses, y=totals, name="Total Triajes",
+                                  mode="lines+markers", line=dict(color="#2563eb", width=3)))
     fig_tend.add_trace(go.Scatter(x=meses, y=urgs, name="Urgentes (1-2)",
-                                  mode="lines+markers", line=dict(color="#e74c3c", width=2, dash="dash")))
+                                  mode="lines+markers", line=dict(color="#ef4444", width=2, dash="dash")))
     fig_tend.add_trace(go.Bar(x=meses, y=atend, name="Atendidos",
-                              marker_color="rgba(46,204,113,0.4)", yaxis="y2"))
+                              marker_color="rgba(34,197,94,0.3)", yaxis="y2"))
     fig_tend.update_layout(
-        yaxis=dict(title="Triajes"),
-        yaxis2=dict(title="Atendidos", overlaying="y", side="right"),
-        legend=dict(orientation="h", y=1.1),
-        height=360, margin=dict(t=40, b=20),
+        yaxis=dict(title="Volumen de Triajes"),
+        yaxis2=dict(title="Atenciones Realizadas", overlaying="y", side="right"),
+        legend=dict(orientation="h", y=1.1, x=0),
+        height=400, 
+        margin=dict(t=40, b=20),
+        paper_bgcolor='rgba(0,0,0,0)',
+        plot_bgcolor='rgba(0,0,0,0)'
     )
     st.plotly_chart(fig_tend, use_container_width=True)
 else:
-    st.info(
-        "Sin datos de tendencia para el período seleccionado. "
-        "Asegúrate de haber registrado triajes en los últimos "
-        f"{meses_tendencia} meses."
-    )
+    st.info("ℹ️ Sin datos de tendencia para el período seleccionado.")
 
 st.markdown("---")
 
@@ -363,7 +381,7 @@ st.markdown("---")
 col_izq, col_der = st.columns([3, 2])
 
 with col_izq:
-    st.subheader(f"Ranking de Profesionales (últimos {dias_profesional} días)")
+    st.markdown(f"### Ranking de Profesionales (últimos {dias_profesional} días)")
     if profesionales:
         st.dataframe(
             [{
@@ -371,17 +389,17 @@ with col_izq:
                 "Rol":            p.get("rol", "-"),
                 "Triajes":        p.get("total_triajes", 0),
                 "Urgentes":       p.get("urgentes", 0),
-                "Confianza IA %": p.get("confianza_ia_pct") if p.get("confianza_ia_pct") is not None else "Sin IA",
+                "Confianza IA %": f"{p.get('confianza_ia_pct')}%" if p.get("confianza_ia_pct") is not None else "Sin IA",
                 "Eval. IA":       p.get("evaluaciones_ia", 0),
             } for p in profesionales],
             use_container_width=True,
-            height=300,
+            height=350,
         )
     else:
-        st.info("Sin actividad en el período seleccionado.")
+        st.info("ℹ️ Sin actividad en el período seleccionado.")
 
 with col_der:
-    st.subheader("Distribución de carga")
+    st.markdown("### Carga de Trabajo")
     if profesionales:
         profs    = [p["profesional"]   for p in profesionales[:8]]
         totals_p = [p["total_triajes"] for p in profesionales[:8]]
@@ -391,14 +409,20 @@ with col_der:
             color=totals_p, color_continuous_scale="Blues",
             text=totals_p,
         )
-        fig_p.update_layout(showlegend=False, height=300, margin=dict(t=20, b=20, l=10))
+        fig_p.update_layout(
+            showlegend=False, 
+            height=350, 
+            margin=dict(t=20, b=20, l=10),
+            paper_bgcolor='rgba(0,0,0,0)',
+            plot_bgcolor='rgba(0,0,0,0)'
+        )
         fig_p.update_traces(textposition="outside")
         st.plotly_chart(fig_p, use_container_width=True)
 
 st.markdown("---")
 
 # --- Calidad IA ---
-st.subheader("Indicadores de Calidad de IA")
+st.markdown("### Indicadores de Calidad de IA")
 if calidad_ia:
     col_c1, col_c2 = st.columns(2)
     with col_c1:
@@ -407,12 +431,17 @@ if calidad_ia:
             y=[float(r["confianza_pct"] or 0) for r in calidad_ia],
             labels={"x": "Mes", "y": "Confianza (%)"},
             title="Confianza promedio IA por mes",
-            color_discrete_sequence=["#9b59b6"],
+            color_discrete_sequence=["#8b5cf6"],
             text=[f"{r['confianza_pct']}%" for r in calidad_ia],
         )
-        fig_conf.add_hline(y=70, line_dash="dash", line_color="red",
-                           annotation_text="Mín. aceptable")
-        fig_conf.update_layout(height=300, margin=dict(t=40, b=20))
+        fig_conf.add_hline(y=70, line_dash="dash", line_color="#ef4444",
+                           annotation_text="Mín. aceptable (70%)")
+        fig_conf.update_layout(
+            height=350, 
+            margin=dict(t=40, b=20),
+            paper_bgcolor='rgba(0,0,0,0)',
+            plot_bgcolor='rgba(0,0,0,0)'
+        )
         fig_conf.update_traces(textposition="outside")
         st.plotly_chart(fig_conf, use_container_width=True)
     with col_c2:
@@ -420,14 +449,20 @@ if calidad_ia:
             x=[r["mes"] for r in calidad_ia],
             y=[r["avg_tiempo_ms"] or 0 for r in calidad_ia],
             markers=True,
-            labels={"x": "Mes", "y": "ms"},
-            title="Tiempo promedio de respuesta IA (ms)",
+            labels={"x": "Mes", "y": "Tiempo (ms)"},
+            title="Tiempo promedio de respuesta IA",
         )
-        fig_t.update_traces(line_color="#e67e22", line_width=2)
-        fig_t.update_layout(height=300, margin=dict(t=40, b=20))
+        fig_t.update_traces(line_color="#f59e0b", line_width=3)
+        fig_t.update_layout(
+            height=350, 
+            margin=dict(t=40, b=20),
+            paper_bgcolor='rgba(0,0,0,0)',
+            plot_bgcolor='rgba(0,0,0,0)'
+        )
         st.plotly_chart(fig_t, use_container_width=True)
 
     # Tabla resumen calidad
+    st.markdown("#### Detalle Mensual de Calidad")
     st.dataframe(
         [{
             "Mes":           r["mes"],
@@ -440,30 +475,38 @@ if calidad_ia:
         use_container_width=True,
     )
 else:
-    st.info(
-        "Sin evaluaciones de IA en el período seleccionado. "
-        "Las métricas de IA se generan al completar triajes usando el asistente IA "
-        "desde el módulo 'Nuevo Triaje'."
-    )
+    st.info("ℹ️ Sin evaluaciones de IA en el período seleccionado.")
 
 # --- Exportar PDF ---
-st.markdown("---")
-st.subheader("📄 Exportar Reporte de Gestión PDF")
-st.caption(f"Periodo: {fecha_desde.strftime('%d/%m/%Y')} - {fecha_hasta.strftime('%d/%m/%Y')}")
-if st.button("Generar PDF de Gestión", type="primary"):
-    with st.spinner("Generando PDF…"):
-        pdf_bytes = generar_pdf_gestion(
-            fecha_desde, fecha_hasta, kpis, tendencia, profesionales, calidad_ia
-        )
-    registrar_auditoria(
-        usuario_id=_U["id"],
-        accion="EXPORTAR_PDF_GESTION",
-        mensaje=f"PDF gestión exportado: {fecha_desde} a {fecha_hasta}",
+st.markdown("<br>", unsafe_allow_html=True)
+with st.container():
+    st.markdown(
+        f"""
+        <div style="background: white; padding: 2rem; border-radius: 12px; border: 1px solid #e2e8f0; text-align: center;">
+            <h3 style="margin-top: 0;">📄 Reporte de Gestión</h3>
+            <p style="color: #64748b; margin-bottom: 0.5rem;">Genera un informe estratégico completo para el período seleccionado.</p>
+            <p style="color: #94a3b8; font-size: 0.85rem; margin-bottom: 1.5rem;">Periodo: {fecha_desde.strftime('%d/%m/%Y')} - {fecha_hasta.strftime('%d/%m/%Y')}</p>
+        </div>
+        """,
+        unsafe_allow_html=True
     )
-    st.download_button(
-        label="⬇️ Descargar Reporte de Gestión",
-        data=pdf_bytes,
-        file_name=f"reporte_gestion_{fecha_desde.strftime('%Y%m%d')}_{fecha_hasta.strftime('%Y%m%d')}.pdf",
-        mime="application/pdf",
-        use_container_width=True,
-    )
+    
+    col_pdf, _ = st.columns([1, 1])
+    with col_pdf:
+        if st.button("Generar y Descargar Reporte Estratégico", type="primary", use_container_width=True):
+            with st.spinner("Generando PDF de gestión..."):
+                pdf_bytes = generar_pdf_gestion(
+                    fecha_desde, fecha_hasta, kpis, tendencia, profesionales, calidad_ia
+                )
+            registrar_auditoria(
+                usuario_id=_U["id"],
+                accion="EXPORTAR_PDF_GESTION",
+                mensaje=f"PDF gestión exportado: {fecha_desde} a {fecha_hasta}",
+            )
+            st.download_button(
+                label="⬇️ Descargar Archivo",
+                data=pdf_bytes,
+                file_name=f"reporte_gestion_{fecha_desde.strftime('%Y%m%d')}_{fecha_hasta.strftime('%Y%m%d')}.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+            )

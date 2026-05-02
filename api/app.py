@@ -694,6 +694,76 @@ def obtener_triaje(triaje_id: str):
     return _respuesta({"datos": dict(triaje)})
 
 
+@app.route("/triajes/<triaje_id>/estado", methods=["PATCH"])
+@requiere_auth
+def actualizar_estado_triaje(triaje_id: str):
+    """
+    PATCH /triajes/<id>/estado
+    Body JSON: { "estado": "en_atencion" | "atendido" | "derivado" | "alta" | "pendiente" }
+    Actualiza el estado de un triaje y registra la acción en auditoría.
+    """
+    if not _es_uuid(triaje_id):
+        return _respuesta({"error": "ID de triaje inválido"}, 400)
+
+    datos = request.get_json(silent=True)
+    if not datos or "estado" not in datos:
+        return _respuesta({"error": "El cuerpo debe ser JSON con el campo 'estado'"}, 400)
+
+    nuevo_estado = datos["estado"].strip().lower()
+    estados_validos = ("pendiente", "en_atencion", "atendido", "derivado", "alta")
+    if nuevo_estado not in estados_validos:
+        return _respuesta(
+            {"error": f"Estado inválido. Debe ser uno de: {', '.join(estados_validos)}"}, 400
+        )
+
+    try:
+        with ConexionBD() as conn:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                # Verificar que el triaje existe y obtener estado anterior
+                cur.execute(
+                    "SELECT id, estado FROM triajes WHERE id = %s",
+                    (triaje_id,),
+                )
+                triaje_actual = cur.fetchone()
+                if triaje_actual is None:
+                    return _respuesta({"error": "Triaje no encontrado"}, 404)
+
+                estado_anterior = triaje_actual["estado"]
+
+                # Actualizar el estado
+                cur.execute(
+                    """
+                    UPDATE triajes
+                    SET    estado = %s
+                    WHERE  id = %s
+                    RETURNING id, estado, actualizado_en
+                    """,
+                    (nuevo_estado, triaje_id),
+                )
+                actualizado = dict(cur.fetchone())
+
+    except psycopg2.OperationalError as exc:
+        log.error("Conexión BD — PATCH /triajes/<id>/estado: %s", exc)
+        return _respuesta({"error": "Error de conexión a la base de datos"}, 503)
+    except psycopg2.Error as exc:
+        log.error("Error BD — PATCH /triajes/<id>/estado: %s", exc)
+        return _respuesta({"error": "Error interno de base de datos"}, 500)
+
+    _auditar(
+        usuario_id=_uid(),
+        accion="CAMBIAR_ESTADO_TRIAJE",
+        tabla="triajes",
+        registro_id=triaje_id,
+        datos_ant={"estado": estado_anterior},
+        datos_nvo={"estado": nuevo_estado},
+        mensaje=f"Estado cambiado: {estado_anterior} → {nuevo_estado}",
+    )
+    return _respuesta({
+        "mensaje": f"Estado actualizado correctamente a '{nuevo_estado}'",
+        "datos": actualizado,
+    })
+
+
 # =============================================================================
 # MANEJADORES DE ERROR GLOBALES
 # =============================================================================

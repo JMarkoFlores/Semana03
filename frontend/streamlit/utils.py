@@ -17,6 +17,177 @@ from werkzeug.security import check_password_hash
 load_dotenv()
 
 # =============================================================================
+# UI / ESTILOS
+# =============================================================================
+def set_custom_css() -> None:
+    """Inyecta CSS personalizado para mejorar la UI/UX."""
+    st.markdown(
+        """
+        <style>
+        /* Importar fuentes modernas */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        /* Reset y fuentes globales */
+        html, body, [class*="css"] {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Ocultar la navegación automática de Streamlit (la lista de páginas) */
+        [data-testid="stSidebarNav"] {
+            display: none;
+        }
+
+        /* Estilo de la barra lateral */
+        [data-testid="stSidebar"] {
+            background-color: #f8f9fa;
+            border-right: 1px solid #e9ecef;
+        }
+        [data-testid="stSidebar"] .stMarkdown h2 {
+            color: #1e293b;
+            font-weight: 700;
+        }
+
+        /* Botones personalizados */
+        .stButton > button {
+            border-radius: 8px;
+            font-weight: 500;
+            transition: all 0.2s ease;
+            border: 1px solid #e2e8f0;
+        }
+        .stButton > button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .stButton > button[kind="primary"] {
+            background-color: #2563eb;
+            border: none;
+        }
+        .stButton > button[kind="primary"]:hover {
+            background-color: #1d4ed8;
+        }
+
+        /* Contenedores y Cards */
+        div.stMetric {
+            background-color: #ffffff;
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            border: 1px solid #f1f5f9;
+        }
+
+        /* Inputs y Selects */
+        .stTextInput > div > div > input,
+        .stSelectbox > div > div > div {
+            border-radius: 8px !important;
+        }
+
+        /* Tabs */
+        .stTabs [data-baseweb="tab-list"] {
+            gap: 8px;
+            background-color: transparent;
+        }
+        .stTabs [data-baseweb="tab"] {
+            height: 40px;
+            border-radius: 8px 8px 0 0;
+            padding: 0 16px;
+            background-color: #f1f5f9;
+            border: none;
+            color: #64748b;
+        }
+        .stTabs [aria-selected="true"] {
+            background-color: #ffffff !important;
+            color: #2563eb !important;
+            font-weight: 600 !important;
+        }
+
+        /* Títulos y Headers */
+        h1 {
+            color: #0f172a;
+            font-weight: 800 !important;
+            letter-spacing: -0.025em;
+        }
+        h2, h3 {
+            color: #1e293b;
+            font-weight: 700 !important;
+        }
+
+        /* Alertas */
+        .stAlert {
+            border-radius: 12px;
+            border: none;
+        }
+
+        /* Tablas */
+        .stTable {
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid #e2e8f0;
+        }
+
+        /* Divisores */
+        hr {
+            margin: 2rem 0;
+            border-color: #e2e8f0;
+        }
+
+        /* Badges personalizados */
+        .badge {
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 0.85em;
+            font-weight: 600;
+        }
+        .badge-critico { background-color: #fee2e2; color: #991b1b; }
+        .badge-alto { background-color: #ffedd5; color: #9a3412; }
+        .badge-moderado { background-color: #fef9c3; color: #854d0e; }
+        .badge-bajo { background-color: #dcfce7; color: #166534; }
+
+        /* Footer o info */
+        .stCaption {
+            color: #64748b;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def mostrar_sidebar() -> None:
+    """Muestra la barra lateral personalizada con navegación."""
+    with st.sidebar:
+        st.image(
+            "https://img.icons8.com/color/96/hospital.png",
+            width=64,
+        )
+        st.markdown("## 🏥 Triaje Clínico IA")
+        st.markdown("---")
+
+        if st.session_state.get("usuario"):
+            u = st.session_state.usuario
+            st.success(f"👤 **{u['nombre']} {u['apellido']}**")
+            st.caption(f"Rol: `{u['rol']}`")
+            st.markdown("---")
+            
+            # Navegación manual (ya que ocultamos la automática)
+            st.page_link("app.py", label="🏠 Inicio")
+            st.page_link("pages/nuevo_triaje.py", label="➕ Nuevo Triaje")
+            st.page_link("pages/dashboard_operacional.py", label="📊 Dashboard Operativo")
+            st.page_link("pages/dashboard_gestion.py", label="📈 Dashboard de Gestión")
+            
+            st.markdown("---")
+            if st.button("🔒 Cerrar Sesión", use_container_width=True):
+                registrar_auditoria(
+                    usuario_id=u["id"],
+                    accion="LOGOUT",
+                    mensaje=f"Sesión cerrada: {u['email']}",
+                )
+                st.session_state.usuario = None
+                st.rerun()
+        else:
+            st.info("Inicia sesión para continuar.")
+
+
+# =============================================================================
 # BASE DE DATOS
 # =============================================================================
 def get_conn() -> psycopg2.extensions.connection:
@@ -168,7 +339,12 @@ Escala de dolor: {datos.get('dolor', '---')} / 10
 === OBSERVACIONES ADICIONALES ===
 {observaciones}
 
-Responde ÚNICAMENTE con un objeto JSON válido, sin texto adicional, con esta estructura exacta:
+INSTRUCCIÓN CRÍTICA: Responde ÚNICAMENTE con el objeto JSON puro indicado abajo.
+- NO uses bloques de código markdown (no uses ```json ni ```).
+- NO incluyas HTML, etiquetas ni formato adicional.
+- NO incluyas texto antes ni después del JSON.
+- Los valores del JSON deben ser texto plano, sin HTML ni markdown.
+
 {{
   "nivel_urgencia": "critico|alto|moderado|bajo",
   "tiempo_atencion_sugerido": "descripción del tiempo máximo de espera",
@@ -179,12 +355,40 @@ Responde ÚNICAMENTE con un objeto JSON válido, sin texto adicional, con esta e
 }}"""
 
 
+def _limpiar_html(texto: str) -> str:
+    """Elimina etiquetas HTML de un string de texto."""
+    import re
+    if not isinstance(texto, str):
+        return texto
+    # Eliminar etiquetas HTML
+    limpio = re.sub(r"<[^>]+>", "", texto)
+    # Decodificar entidades HTML comunes
+    limpio = limpio.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&#39;", "'").replace("&quot;", '"')
+    return limpio.strip()
+
+
+def _limpiar_resultado(resultado: dict) -> dict:
+    """Limpia valores HTML de los campos de texto del resultado de la IA."""
+    campos_texto = ["justificacion", "nivel_urgencia", "tiempo_atencion_sugerido"]
+    campos_lista = ["diagnosticos_diferenciales", "recomendaciones", "signos_alarma"]
+    limpio = dict(resultado)
+    for campo in campos_texto:
+        if campo in limpio and isinstance(limpio[campo], str):
+            limpio[campo] = _limpiar_html(limpio[campo])
+    for campo in campos_lista:
+        if campo in limpio and isinstance(limpio[campo], list):
+            limpio[campo] = [_limpiar_html(item) if isinstance(item, str) else item for item in limpio[campo]]
+    return limpio
+
+
 def llamar_groq(prompt: str) -> tuple[Optional[dict], int]:
     """
     Envía el prompt a la API de GroqCloud.
     Retorna (resultado_dict, tiempo_ms). En caso de error, resultado_dict
     contendrá la clave "error".
     """
+    import re
+
     api_key = os.getenv("GROQ_API_KEY", "")
     if not api_key:
         return {"error": "GROQ_API_KEY no configurada en variables de entorno."}, 0
@@ -208,12 +412,29 @@ def llamar_groq(prompt: str) -> tuple[Optional[dict], int]:
 
         contenido = r.json()["choices"][0]["message"]["content"].strip()
 
-        # Extraer el bloque JSON de la respuesta
+        # 1. Intentar extraer JSON de bloques de código markdown: ```json ... ``` o ``` ... ```
+        match_md = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", contenido, re.DOTALL)
+        if match_md:
+            contenido = match_md.group(1)
+
+        # 2. Si el contenido empieza con HTML, intentar buscar JSON embebido en atributos data-* o en comentarios
+        if contenido.strip().startswith("<"):
+            # Buscar JSON dentro del HTML (p.ej. en data-json o en texto oculto)
+            json_en_html = re.search(r"\{[^<>]+\}", contenido, re.DOTALL)
+            if json_en_html:
+                contenido = json_en_html.group(0)
+
+        # 3. Extraer el bloque JSON con llaves balanceadas
         inicio = contenido.find("{")
         fin = contenido.rfind("}") + 1
         if inicio >= 0 and fin > inicio:
-            resultado = json.loads(contenido[inicio:fin])
-            return resultado, tiempo_ms
+            try:
+                resultado = json.loads(contenido[inicio:fin])
+                # Limpiar cualquier HTML residual en los valores del JSON
+                resultado = _limpiar_resultado(resultado)
+                return resultado, tiempo_ms
+            except json.JSONDecodeError:
+                pass
 
         return {"error": "La IA no devolvió un JSON válido.", "raw": contenido}, tiempo_ms
 
@@ -470,3 +691,74 @@ def crear_paciente(datos: dict) -> Optional[dict]:
     except psycopg2.Error as exc:
         st.error(f"Error al crear paciente: {exc}")
         return None
+
+
+# =============================================================================
+# TRIAJES — actualización de estado
+# =============================================================================
+_ESTADOS_VALIDOS = ("pendiente", "en_atencion", "atendido", "derivado", "alta")
+
+
+def actualizar_estado_triaje(
+    triaje_id: str,
+    nuevo_estado: str,
+    usuario_id=None,
+) -> bool:
+    """
+    Actualiza el campo `estado` de un triaje directamente en PostgreSQL.
+    Registra el cambio en logs_auditoria.
+    Retorna True si se actualizó correctamente, False en caso de error.
+    """
+    if nuevo_estado not in _ESTADOS_VALIDOS:
+        st.error(f"Estado inválido: {nuevo_estado}")
+        return False
+
+    try:
+        conn = get_conn()
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # Obtener estado anterior para auditoría
+            cur.execute(
+                "SELECT estado FROM triajes WHERE id = %s",
+                (triaje_id,),
+            )
+            fila = cur.fetchone()
+            if not fila:
+                st.error("Triaje no encontrado.")
+                conn.close()
+                return False
+            estado_anterior = fila["estado"]
+
+            # Actualizar estado
+            cur.execute(
+                """
+                UPDATE triajes
+                SET    estado = %s
+                WHERE  id = %s
+                """,
+                (nuevo_estado, triaje_id),
+            )
+
+            # Registrar en auditoría
+            if usuario_id:
+                cur.execute(
+                    """
+                    INSERT INTO logs_auditoria
+                        (usuario_id, accion, tabla_afectada, registro_id, mensaje)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (
+                        usuario_id,
+                        "CAMBIAR_ESTADO_TRIAJE",
+                        "triajes",
+                        str(triaje_id),
+                        f"Estado cambiado: {estado_anterior} → {nuevo_estado}",
+                    ),
+                )
+
+        conn.commit()
+        conn.close()
+        return True
+
+    except psycopg2.Error as exc:
+        st.error(f"Error al actualizar estado: {exc}")
+        return False
