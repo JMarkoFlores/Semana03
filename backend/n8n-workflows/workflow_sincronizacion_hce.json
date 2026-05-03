@@ -5,7 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "sincronizar-hce",
-        "responseMode": "lastNode",
+        "responseMode": "responseNode",
         "options": {}
       },
       "id": "b2c3d4e5-0002-0002-0002-000000000001",
@@ -18,7 +18,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT\n  t.id            AS triaje_id,\n  t.fecha_triaje,\n  t.motivo_consulta,\n  t.nivel_triaje,\n  t.descripcion_nivel,\n  t.estado,\n  t.temperatura_c,\n  t.presion_sistolica,\n  t.presion_diastolica,\n  t.frecuencia_cardiaca,\n  t.frecuencia_resp,\n  t.saturacion_o2,\n  t.peso_kg,\n  t.talla_cm,\n  t.escala_dolor,\n  t.observaciones,\n  p.nombres        AS paciente_nombres,\n  p.apellidos      AS paciente_apellidos,\n  p.documento_tipo,\n  p.documento_numero,\n  p.grupo_sanguineo,\n  p.alergias_conocidas,\n  r.nivel_sugerido AS ia_nivel_sugerido,\n  r.confianza      AS ia_confianza,\n  r.diagnostico_prov,\n  r.recomendaciones,\n  r.modelo_version\nFROM   triajes t\nJOIN   pacientes p  ON p.id = t.paciente_id\nLEFT JOIN resultados_ia r ON r.triaje_id = t.id\nWHERE  t.id = '{{ $json.triaje_id }}'",
+        "query": "SELECT\n  t.id            AS triaje_id,\n  t.fecha_triaje,\n  t.motivo_consulta,\n  t.nivel_triaje,\n  t.descripcion_nivel,\n  t.estado,\n  t.temperatura_c,\n  t.presion_sistolica,\n  t.presion_diastolica,\n  t.frecuencia_cardiaca,\n  t.frecuencia_resp,\n  t.saturacion_o2,\n  t.peso_kg,\n  t.talla_cm,\n  t.escala_dolor,\n  t.observaciones,\n  p.nombres        AS paciente_nombres,\n  p.apellidos      AS paciente_apellidos,\n  p.documento_tipo,\n  p.documento_numero,\n  p.grupo_sanguineo,\n  p.alergias_conocidas,\n  r.nivel_sugerido AS ia_nivel_sugerido,\n  r.confianza      AS ia_confianza,\n  r.diagnostico_prov,\n  r.recomendaciones,\n  r.modelo_version\nFROM   triajes t\nJOIN   pacientes p  ON p.id = t.paciente_id\nLEFT JOIN resultados_ia r ON r.triaje_id = t.id\nWHERE  t.id = '{{ $json.body.triaje_id }}'",
         "additionalFields": {}
       },
       "id": "b2c3d4e5-0002-0002-0002-000000000002",
@@ -51,7 +51,7 @@
         "headerParameters": {
           "parameters": [
             { "name": "Content-Type", "value": "application/json" },
-            { "name": "X-Source",     "value": "triage-ia-n8n" }
+            { "name": "X-Source", "value": "triage-ia-n8n" }
           ]
         },
         "sendBody": true,
@@ -110,19 +110,13 @@
   ],
   "connections": {
     "Webhook Sincronizar": {
-      "main": [
-        [{ "node": "Obtener Datos Triaje", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Obtener Datos Triaje", "type": "main", "index": 0 }]]
     },
     "Obtener Datos Triaje": {
-      "main": [
-        [{ "node": "Preparar Payload HCE", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Preparar Payload HCE", "type": "main", "index": 0 }]]
     },
     "Preparar Payload HCE": {
-      "main": [
-        [{ "node": "POST a HCE Mock", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "POST a HCE Mock", "type": "main", "index": 0 }]]
     },
     "POST a HCE Mock": {
       "main": [
@@ -130,14 +124,10 @@
       ]
     },
     "Evaluar Respuesta HCE": {
-      "main": [
-        [{ "node": "Registrar Resultado", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Registrar Resultado", "type": "main", "index": 0 }]]
     },
     "Registrar Resultado": {
-      "main": [
-        [{ "node": "Responder OK", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Responder OK", "type": "main", "index": 0 }]]
     }
   },
   "active": false,
@@ -147,7 +137,11 @@
     "templateCredsSetupCompleted": false,
     "instanceId": "triage-ia-instance"
   },
-  "tags": [{ "name": "triage-ia" }, { "name": "hce" }, { "name": "sincronizacion" }],
+  "tags": [
+    { "name": "triage-ia" },
+    { "name": "hce" },
+    { "name": "sincronizacion" }
+  ],
   "_readme": {
     "descripcion": "Recibe POST en /webhook/sincronizar-hce con { triaje_id }. Consulta PostgreSQL para obtener datos completos del triaje y los envía al mock HCE. Registra el resultado en logs_auditoria.",
     "credenciales_requeridas": ["PostgreSQL Triage"],

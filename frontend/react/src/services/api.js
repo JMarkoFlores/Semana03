@@ -42,7 +42,7 @@ async function _request(path, options = {}) {
     });
   } catch (networkError) {
     throw new Error(
-      `No se pudo conectar con la API (${BASE_URL}). Verifique que el servidor esté activo.`
+      `No se pudo conectar con la API (${BASE_URL}). Verifique que el servidor esté activo.`,
     );
   }
 
@@ -56,11 +56,15 @@ async function _request(path, options = {}) {
   try {
     data = await response.json();
   } catch {
-    throw new Error(`Respuesta inválida del servidor (HTTP ${response.status}).`);
+    throw new Error(
+      `Respuesta inválida del servidor (HTTP ${response.status}).`,
+    );
   }
 
   if (!response.ok) {
-    throw new Error(data?.error || `Error del servidor (HTTP ${response.status}).`);
+    throw new Error(
+      data?.error || `Error del servidor (HTTP ${response.status}).`,
+    );
   }
 
   return data;
@@ -71,7 +75,9 @@ async function _request(path, options = {}) {
 // ---------------------------------------------------------------------------
 function _buildQS(params = {}) {
   const filtered = Object.fromEntries(
-    Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "")
+    Object.entries(params).filter(
+      ([, v]) => v !== undefined && v !== null && v !== "",
+    ),
   );
   const qs = new URLSearchParams(filtered).toString();
   return qs ? `?${qs}` : "";
@@ -160,6 +166,18 @@ export async function createTriaje(data) {
   });
 }
 
+/**
+ * Actualiza el estado de un triaje.
+ * @param {string} id    - UUID del triaje
+ * @param {string} estado - Nuevo estado: pendiente | en_atencion | atendido | derivado | alta
+ */
+export async function updateTriajeEstado(id, estado) {
+  return _request(`/triajes/${id}/estado`, {
+    method: "PATCH",
+    body: JSON.stringify({ estado }),
+  });
+}
+
 // ===========================================================================
 // UTILIDADES DE DATOS
 // ===========================================================================
@@ -170,8 +188,20 @@ export async function createTriaje(data) {
  * @returns {Array} [{ nivel, descripcion, total, color }]
  */
 export function agruparPorNivel(triajes) {
-  const LABELS = { 1: "Crítico", 2: "Alto", 3: "Moderado", 4: "Menos urgente", 5: "No urgente" };
-  const COLORS = { 1: "#EF4444", 2: "#F97316", 3: "#EAB308", 4: "#22C55E", 5: "#3B82F6" };
+  const LABELS = {
+    1: "Crítico",
+    2: "Alto",
+    3: "Moderado",
+    4: "Menos urgente",
+    5: "No urgente",
+  };
+  const COLORS = {
+    1: "#EF4444",
+    2: "#F97316",
+    3: "#EAB308",
+    4: "#22C55E",
+    5: "#3B82F6",
+  };
 
   const conteos = {};
   triajes.forEach((t) => {

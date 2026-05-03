@@ -7,13 +7,13 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "0 20 * * *"
+              "expression": "00 20 * * *"
             }
           ]
         }
       },
       "id": "c3d4e5f6-0003-0003-0003-000000000001",
-      "name": "Trigger Diario 20:00",
+      "name": "Trigger Diario 11:35",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.1,
       "position": [240, 300]
@@ -21,7 +21,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT\n  COUNT(*)                                              AS total_triajes,\n  COUNT(CASE WHEN nivel_triaje = 1 THEN 1 END)          AS nivel_critico,\n  COUNT(CASE WHEN nivel_triaje = 2 THEN 1 END)          AS nivel_alto,\n  COUNT(CASE WHEN nivel_triaje = 3 THEN 1 END)          AS nivel_moderado,\n  COUNT(CASE WHEN nivel_triaje >= 4 THEN 1 END)         AS nivel_bajo,\n  COUNT(CASE WHEN estado = 'atendido' THEN 1 END)       AS atendidos,\n  COUNT(CASE WHEN estado = 'pendiente' THEN 1 END)      AS pendientes,\n  COUNT(CASE WHEN estado = 'en_atencion' THEN 1 END)    AS en_atencion,\n  COUNT(CASE WHEN estado = 'derivado' THEN 1 END)       AS derivados,\n  ROUND(AVG(CASE WHEN escala_dolor IS NOT NULL THEN escala_dolor END), 1) AS dolor_promedio,\n  ROUND(AVG(temperatura_c), 1)                          AS temp_promedio,\n  TO_CHAR(NOW(), 'DD/MM/YYYY')                          AS fecha_reporte\nFROM triajes\nWHERE fecha_triaje::date = CURRENT_DATE",
+        "query": "SELECT\n  COUNT(*)                                              AS total_triajes,\n  COUNT(CASE WHEN nivel_triaje = 1 THEN 1 END)          AS nivel_critico,\n  COUNT(CASE WHEN nivel_triaje = 2 THEN 1 END)          AS nivel_alto,\n  COUNT(CASE WHEN nivel_triaje = 3 THEN 1 END)          AS nivel_moderado,\n  COUNT(CASE WHEN nivel_triaje >= 4 THEN 1 END)         AS nivel_bajo,\n  COUNT(CASE WHEN estado = 'atendido' THEN 1 END)       AS atendidos,\n  COUNT(CASE WHEN estado = 'pendiente' THEN 1 END)      AS pendientes,\n  COUNT(CASE WHEN estado = 'en_atencion' THEN 1 END)    AS en_atencion,\n  COUNT(CASE WHEN estado = 'derivado' THEN 1 END)       AS derivados,\n  ROUND(AVG(CASE WHEN escala_dolor IS NOT NULL THEN escala_dolor END), 1) AS dolor_promedio,\n  ROUND(AVG(temperatura_c), 1)                          AS temp_promedio,\n  ROUND(AVG(presion_sistolica))                         AS pa_sistolica_prom,\n  ROUND(AVG(frecuencia_cardiaca))                       AS fc_promedio,\n  ROUND(AVG(saturacion_o2), 1)                          AS sat_o2_promedio,\n  TO_CHAR(NOW(), 'DD/MM/YYYY')                          AS fecha_reporte,\n  TO_CHAR(NOW(), 'HH24:MI')                             AS hora_reporte,\n  TO_CHAR(NOW(), 'TMDay')                               AS dia_semana\nFROM triajes\nWHERE fecha_triaje::date = CURRENT_DATE",
         "additionalFields": {}
       },
       "id": "c3d4e5f6-0003-0003-0003-000000000002",
@@ -46,7 +46,7 @@
       "name": "Stats por Profesional",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.4,
-      "position": [480, 480],
+      "position": [720, 300],
       "credentials": {
         "postgres": {
           "id": "pg-triage-credential",
@@ -64,7 +64,7 @@
       "name": "Stats IA Hoy",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.4,
-      "position": [480, 640],
+      "position": [960, 300],
       "credentials": {
         "postgres": {
           "id": "pg-triage-credential",
@@ -74,28 +74,46 @@
     },
     {
       "parameters": {
-        "jsCode": "const stats      = $('Stats Generales Hoy').first().json;\nconst porProfesional = $('Stats por Profesional').all().map(i => i.json);\nconst iaStats    = $('Stats IA Hoy').first().json;\n\nconst fecha = stats.fecha_reporte || new Date().toLocaleDateString('es-PE');\nconst sep   = '='.repeat(55);\nconst sep2  = '-'.repeat(55);\n\nlet tablaProfesionales = '';\nif (porProfesional.length > 0) {\n  tablaProfesionales = porProfesional.map(p =>\n    `  ${(p.profesional || '').padEnd(30)} | ${String(p.triajes_realizados).padStart(6)} | ${String(p.casos_urgentes).padStart(7)}`\n  ).join('\\n');\n} else {\n  tablaProfesionales = '  Sin actividad registrada hoy';\n}\n\nconst totalUrgentes = (parseInt(stats.nivel_critico) || 0) + (parseInt(stats.nivel_alto) || 0);\nconst tasaUrgencia  = stats.total_triajes > 0\n  ? ((totalUrgentes / stats.total_triajes) * 100).toFixed(1)\n  : '0.0';\n\nconst iaConfianza = iaStats.confianza_promedio\n  ? (parseFloat(iaStats.confianza_promedio) * 100).toFixed(1) + '%'\n  : 'N/D';\n\nconst cuerpo = `\nREPORTE DIARIO — SISTEMA DE TRIAJE CLÍNICO IA\n${sep}\nFecha: ${fecha}   |   Generado automáticamente a las 20:00\n${sep}\n\n1. RESUMEN EJECUTIVO\n${sep2}\nTotal de triajes del día   : ${stats.total_triajes || 0}\nTasa de casos urgentes     : ${tasaUrgencia}% (${totalUrgentes} casos)\nPacientes atendidos        : ${stats.atendidos || 0}\nPacientes pendientes       : ${stats.pendientes || 0}\n\n2. DISTRIBUCIÓN POR NIVEL DE URGENCIA\n${sep2}\n  Nivel 1 - Critico          : ${stats.nivel_critico || 0}\n  Nivel 2 - Alto             : ${stats.nivel_alto || 0}\n  Nivel 3 - Moderado         : ${stats.nivel_moderado || 0}\n  Nivel 4/5 - Bajo           : ${stats.nivel_bajo || 0}\n\n3. ESTADÍSTICAS CLÍNICAS\n${sep2}\n  Dolor promedio (0-10)      : ${stats.dolor_promedio || 'N/D'}\n  Temperatura promedio (°C)  : ${stats.temp_promedio || 'N/D'}\n\n4. RENDIMIENTO DE LA IA\n${sep2}\n  Evaluaciones realizadas    : ${iaStats.total_evaluaciones_ia || 0}\n  Confianza promedio         : ${iaConfianza}\n  Tiempo promedio respuesta  : ${iaStats.avg_respuesta_ia_ms || 'N/D'} ms\n  Sugerencias aceptadas      : ${iaStats.aceptadas || 0}\n  Sugerencias rechazadas     : ${iaStats.rechazadas || 0}\n\n5. ACTIVIDAD POR PROFESIONAL\n${sep2}\n  ${'PROFESIONAL'.padEnd(30)} | TRIAJES | URGENTES\n  ${'-'.repeat(52)}\n${tablaProfesionales}\n\n${sep}\nGenerado por: Sistema de Triaje Clínico IA (n8n)\nEste reporte es de uso interno y confidencial.\n`;\n\nconst asunto = `[Triaje IA] Reporte Diario — ${fecha} (${stats.total_triajes || 0} triajes)`;\n\nreturn [{ json: { asunto, cuerpo, fecha, total: stats.total_triajes || 0 } }];"
+        "operation": "executeQuery",
+        "query": "SELECT\n  p.nombres || ' ' || p.apellidos AS paciente,\n  p.documento_tipo || ' ' || p.documento_numero AS documento,\n  EXTRACT(YEAR FROM AGE(p.fecha_nacimiento))::int AS edad,\n  t.nivel_triaje,\n  t.descripcion_nivel,\n  t.motivo_consulta,\n  t.estado,\n  TO_CHAR(t.fecha_triaje, 'HH24:MI')  AS hora\nFROM   triajes t\nJOIN   pacientes p ON p.id = t.paciente_id\nWHERE  t.fecha_triaje::date = CURRENT_DATE\n  AND  t.nivel_triaje <= 2\nORDER  BY t.nivel_triaje, t.fecha_triaje\nLIMIT  10",
+        "additionalFields": {}
+      },
+      "id": "c3d4e5f6-0003-0003-0003-000000000008",
+      "name": "Casos Criticos Hoy",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [1200, 300],
+      "credentials": {
+        "postgres": {
+          "id": "pg-triage-credential",
+          "name": "PostgreSQL Triage"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const stats          = $('Stats Generales Hoy').first().json;\nconst porProfesional = $('Stats por Profesional').all().map(i => i.json);\nconst iaStats        = $('Stats IA Hoy').first().json;\nconst criticos       = $('Casos Criticos Hoy').all().map(i => i.json).filter(c => c.paciente);\n\nconst fmt = (v, dflt) => (v === null || v === undefined || v === '') ? (dflt || 'N/D') : v;\nconst fecha   = stats.fecha_reporte || new Date().toLocaleDateString('es-PE');\nconst hora    = stats.hora_reporte || new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });\nconst dia     = (stats.dia_semana || '').trim();\nconst sep     = '═'.repeat(60);\nconst sep2    = '─'.repeat(60);\n\nconst total          = parseInt(stats.total_triajes) || 0;\nconst critico        = parseInt(stats.nivel_critico) || 0;\nconst alto           = parseInt(stats.nivel_alto) || 0;\nconst moderado       = parseInt(stats.nivel_moderado) || 0;\nconst bajo           = parseInt(stats.nivel_bajo) || 0;\nconst atendidos      = parseInt(stats.atendidos) || 0;\nconst pendientes     = parseInt(stats.pendientes) || 0;\nconst enAtencion     = parseInt(stats.en_atencion) || 0;\nconst derivados      = parseInt(stats.derivados) || 0;\nconst totalUrgentes  = critico + alto;\nconst tasaUrgencia   = total > 0 ? ((totalUrgentes / total) * 100).toFixed(1) : '0.0';\nconst tasaAtencion   = total > 0 ? ((atendidos / total) * 100).toFixed(1) : '0.0';\n\nconst barra = (cantidad, maxCant) => {\n  if (maxCant === 0) return '';\n  const n = Math.round((cantidad / maxCant) * 20);\n  return '█'.repeat(n) + '░'.repeat(20 - n);\n};\nconst maxNivel = Math.max(critico, alto, moderado, bajo, 1);\n\nconst iaConfianza = iaStats.confianza_promedio\n  ? (parseFloat(iaStats.confianza_promedio) * 100).toFixed(1) + '%'\n  : 'N/D';\nconst iaTotal     = parseInt(iaStats.total_evaluaciones_ia) || 0;\nconst iaAceptadas = parseInt(iaStats.aceptadas) || 0;\nconst iaRechazadas= parseInt(iaStats.rechazadas) || 0;\nconst tasaAcept   = (iaAceptadas + iaRechazadas) > 0\n  ? ((iaAceptadas / (iaAceptadas + iaRechazadas)) * 100).toFixed(1) + '%'\n  : 'Sin feedback';\n\nlet interpretacion;\nif (total === 0) {\n  interpretacion = 'No se registraron triajes durante el día. Verificar funcionamiento del sistema.';\n} else if (tasaUrgencia >= 30) {\n  interpretacion = `⚠️  Jornada de ALTA carga clínica: ${tasaUrgencia}% de casos fueron urgentes (N1/N2). Se recomienda revisar disponibilidad de recursos críticos.`;\n} else if (tasaUrgencia >= 15) {\n  interpretacion = `Jornada de carga MODERADA: ${tasaUrgencia}% de casos urgentes. Tasa dentro de parámetros habituales.`;\n} else {\n  interpretacion = `Jornada de BAJA urgencia: sólo ${tasaUrgencia}% de casos urgentes. Predominaron niveles 3–5.`;\n}\nif (pendientes > 0) {\n  interpretacion += ` Quedan ${pendientes} triaje(s) PENDIENTES de atención.`;\n}\n\nlet tablaProfesionales;\nif (porProfesional.length > 0 && porProfesional[0].profesional) {\n  tablaProfesionales = porProfesional.map(p =>\n    `  ${(p.profesional || '').padEnd(30)} │ ${String(p.rol || '').padEnd(10)} │ ${String(p.triajes_realizados).padStart(7)} │ ${String(p.casos_urgentes).padStart(8)}`\n  ).join('\\n');\n} else {\n  tablaProfesionales = '  Sin actividad registrada hoy.';\n}\n\nlet seccionCriticos;\nif (criticos.length > 0) {\n  seccionCriticos = criticos.map((c, idx) => {\n    const icono = c.nivel_triaje === 1 ? '🔴' : '🟠';\n    const motivo = (c.motivo_consulta || '').substring(0, 80);\n    return `  ${idx + 1}. ${icono} ${c.hora} │ ${c.paciente} (${c.edad} años)\\n     Nivel ${c.nivel_triaje} - ${c.descripcion_nivel} │ Estado: ${c.estado}\\n     Motivo: ${motivo}${motivo.length >= 80 ? '...' : ''}`;\n  }).join('\\n\\n');\n} else {\n  seccionCriticos = '  ✅ No se registraron casos críticos ni de alta urgencia hoy.';\n}\n\nconst cuerpo = `\n${sep}\n  📊 REPORTE DIARIO — SISTEMA DE TRIAJE CLÍNICO IA\n${sep}\n\nBuenos días. A continuación, el resumen automático generado por el\nsistema correspondiente a la jornada del ${dia} ${fecha}.\n\nFecha de generación : ${fecha} a las ${hora}\nModo                : Automático (cron diario)\n\n${sep2}\n📝 RESUMEN EJECUTIVO\n${sep2}\n${interpretacion}\n\n  • Total de triajes registrados : ${total}\n  • Casos urgentes (N1 + N2)     : ${totalUrgentes}  (${tasaUrgencia}%)\n  • Tasa de atención             : ${tasaAtencion}% (${atendidos}/${total})\n  • Pendientes al cierre         : ${pendientes}\n  • En atención                  : ${enAtencion}\n  • Derivados                    : ${derivados}\n\n${sep2}\n📈 DISTRIBUCIÓN POR NIVEL DE URGENCIA\n${sep2}\n  🔴 Nivel 1 - Crítico      ${barra(critico,  maxNivel)} ${String(critico).padStart(3)}\n  🟠 Nivel 2 - Alto         ${barra(alto,     maxNivel)} ${String(alto).padStart(3)}\n  🟡 Nivel 3 - Moderado     ${barra(moderado, maxNivel)} ${String(moderado).padStart(3)}\n  🟢 Nivel 4/5 - Bajo       ${barra(bajo,     maxNivel)} ${String(bajo).padStart(3)}\n\n${sep2}\n🩺 PROMEDIOS CLÍNICOS DE LA JORNADA\n${sep2}\n  Escala de dolor (0–10)   : ${fmt(stats.dolor_promedio)}\n  Temperatura (°C)         : ${fmt(stats.temp_promedio)}\n  Presión sistólica (mmHg) : ${fmt(stats.pa_sistolica_prom)}\n  Frecuencia cardíaca (lpm): ${fmt(stats.fc_promedio)}\n  Saturación O₂ (%)        : ${fmt(stats.sat_o2_promedio)}\n\n${sep2}\n🚨 CASOS CRÍTICOS Y DE ALTA URGENCIA DEL DÍA\n${sep2}\n${seccionCriticos}\n\n${sep2}\n🤖 RENDIMIENTO DE LA INTELIGENCIA ARTIFICIAL\n${sep2}\n  Evaluaciones realizadas      : ${iaTotal}\n  Confianza promedio           : ${iaConfianza}\n  Tiempo promedio respuesta    : ${fmt(iaStats.avg_respuesta_ia_ms, 'N/D')} ms\n  Sugerencias aceptadas        : ${iaAceptadas}\n  Sugerencias rechazadas       : ${iaRechazadas}\n  Tasa de aceptación clínica   : ${tasaAcept}\n\n${sep2}\n👨‍⚕️ ACTIVIDAD POR PROFESIONAL\n${sep2}\n  ${'PROFESIONAL'.padEnd(30)} │ ${'ROL'.padEnd(10)} │ TRIAJES │ URGENTES\n  ${'─'.repeat(62)}\n${tablaProfesionales}\n\n${sep}\nEste correo fue generado automáticamente por el Sistema de Triaje\nClínico IA. Para consultas o soporte, contactar al área de sistemas.\nDocumento de uso interno y confidencial.\n${sep}\n`;\n\nconst asunto = `[Triaje IA] Reporte Diario — ${fecha} │ ${total} triajes (${totalUrgentes} urgentes)`;\n\nreturn [{ json: { asunto, cuerpo, fecha, total, totalUrgentes } }];"
       },
       "id": "c3d4e5f6-0003-0003-0003-000000000005",
       "name": "Formatear Reporte",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [740, 440]
+      "position": [1440, 300]
     },
     {
       "parameters": {
         "fromEmail": "={{ $env.SMTP_FROM }}",
         "toEmail": "={{ $env.REPORT_EMAIL_TO }}",
         "subject": "={{ $json.asunto }}",
-        "emailType": "text",
-        "message": "={{ $json.cuerpo }}",
+        "emailFormat": "text",
+        "text": "={{ $json.cuerpo }}",
         "options": {}
       },
       "id": "c3d4e5f6-0003-0003-0003-000000000006",
       "name": "Enviar Reporte Email",
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
-      "position": [980, 440],
+      "position": [1680, 300],
       "credentials": {
         "smtp": {
           "id": "smtp-triage-credential",
@@ -113,7 +131,7 @@
       "name": "Registrar Envio",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.4,
-      "position": [1220, 440],
+      "position": [1920, 300],
       "credentials": {
         "postgres": {
           "id": "pg-triage-credential",
@@ -123,43 +141,32 @@
     }
   ],
   "connections": {
-    "Trigger Diario 20:00": {
-      "main": [
-        [
-          { "node": "Stats Generales Hoy",   "type": "main", "index": 0 },
-          { "node": "Stats por Profesional",  "type": "main", "index": 0 },
-          { "node": "Stats IA Hoy",           "type": "main", "index": 0 }
-        ]
-      ]
+    "Trigger Diario 11:35": {
+      "main": [[{ "node": "Stats Generales Hoy", "type": "main", "index": 0 }]]
     },
     "Stats Generales Hoy": {
       "main": [
-        [{ "node": "Formatear Reporte", "type": "main", "index": 0 }]
+        [{ "node": "Stats por Profesional", "type": "main", "index": 0 }]
       ]
     },
     "Stats por Profesional": {
-      "main": [
-        [{ "node": "Formatear Reporte", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Stats IA Hoy", "type": "main", "index": 0 }]]
     },
     "Stats IA Hoy": {
-      "main": [
-        [{ "node": "Formatear Reporte", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Casos Criticos Hoy", "type": "main", "index": 0 }]]
+    },
+    "Casos Criticos Hoy": {
+      "main": [[{ "node": "Formatear Reporte", "type": "main", "index": 0 }]]
     },
     "Formatear Reporte": {
-      "main": [
-        [{ "node": "Enviar Reporte Email", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Enviar Reporte Email", "type": "main", "index": 0 }]]
     },
     "Enviar Reporte Email": {
-      "main": [
-        [{ "node": "Registrar Envio", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Registrar Envio", "type": "main", "index": 0 }]]
     }
   },
   "active": false,
-  "settings": { "executionOrder": "v1" },
+  "settings": { "executionOrder": "v1", "timezone": "America/Lima" },
   "id": "wf-reporte-diario",
   "meta": {
     "templateCredsSetupCompleted": false,
@@ -167,7 +174,7 @@
   },
   "tags": [{ "name": "triage-ia" }, { "name": "reportes" }, { "name": "cron" }],
   "_readme": {
-    "descripcion": "Se ejecuta automáticamente cada día a las 20:00. Consulta PostgreSQL en 3 ramas paralelas (stats generales, por profesional, por IA), formatea el reporte y lo envía por email.",
+    "descripcion": "Se ejecuta automáticamente cada día a las 11:35 (hora Lima). Consulta PostgreSQL en cadena secuencial (stats generales → profesional → IA → casos críticos), formatea el reporte con narrativa ejecutiva y lo envía por email.",
     "credenciales_requeridas": ["PostgreSQL Triage", "SMTP Triage"],
     "variables_entorno": ["SMTP_FROM", "REPORT_EMAIL_TO"]
   }

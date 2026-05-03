@@ -296,6 +296,54 @@ def post_hce_triaje(payload: dict) -> bool:
 
 
 # =============================================================================
+# N8N — disparar webhooks de automatización
+# =============================================================================
+# La URL base viene del .env: N8N_WEBHOOK_URL=http://localhost:5678/
+# (incluye la barra final; por eso concatenamos sin "/" extra)
+_N8N_BASE = os.getenv("N8N_WEBHOOK_URL", "http://localhost:5678/")
+
+
+def _n8n_post(path: str, payload: dict) -> bool:
+    """
+    Envía un POST al webhook de n8n en la ruta indicada.
+    Falla silenciosamente: si n8n no está disponible no interrumpe el flujo.
+    """
+    url = f"{_N8N_BASE.rstrip('/')}/webhook/{path}"
+    try:
+        r = requests.post(url, json=payload, timeout=10)
+        return r.status_code == 200
+    except requests.exceptions.ConnectionError:
+        # n8n no disponible — no interrumpir el flujo clínico
+        return False
+    except requests.exceptions.Timeout:
+        return False
+    except Exception:
+        return False
+
+
+def n8n_sincronizar_hce(triaje_id: str) -> bool:
+    """
+    Dispara el workflow 'Sincronización con HCE' en n8n.
+    El workflow consulta PostgreSQL con el triaje_id y lo envía al mock HCE.
+    """
+    return _n8n_post("sincronizar-hce", {"triaje_id": triaje_id})
+
+
+def n8n_alerta_critica(triaje_id: str, nivel_triaje: int) -> bool:
+    """
+    Dispara el workflow 'Notificación Alertas Críticas' en n8n.
+    Solo lo dispara si nivel_triaje <= 2 (crítico o alto).
+    El workflow filtra internamente, pero lo hacemos también aquí para eficiencia.
+    """
+    if nivel_triaje <= 2:
+        return _n8n_post("triaje-alerta", {
+            "triaje_id": triaje_id,
+            "nivel_triaje": nivel_triaje,
+        })
+    return False
+
+
+# =============================================================================
 # GROQCLOUD — IA de triaje
 # =============================================================================
 _GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"

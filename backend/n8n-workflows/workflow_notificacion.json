@@ -5,7 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "triaje-alerta",
-        "responseMode": "lastNode",
+        "responseMode": "responseNode",
         "options": {}
       },
       "id": "a1b2c3d4-0001-0001-0001-000000000001",
@@ -27,7 +27,7 @@
           "conditions": [
             {
               "id": "cond-nivel-urgente",
-              "leftValue": "={{ $json.nivel_triaje }}",
+              "leftValue": "={{ $json.body.nivel_triaje }}",
               "rightValue": 2,
               "operator": {
                 "type": "number",
@@ -49,7 +49,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT\n  t.id            AS triaje_id,\n  t.fecha_triaje,\n  t.motivo_consulta,\n  t.nivel_triaje,\n  t.descripcion_nivel,\n  t.estado,\n  t.temperatura_c,\n  t.presion_sistolica,\n  t.presion_diastolica,\n  t.frecuencia_cardiaca,\n  t.saturacion_o2,\n  t.escala_dolor,\n  p.nombres       AS paciente_nombres,\n  p.apellidos     AS paciente_apellidos,\n  p.documento_tipo,\n  p.documento_numero,\n  p.telefono      AS paciente_telefono,\n  p.grupo_sanguineo,\n  p.alergias_conocidas,\n  u.nombre        AS profesional_nombre,\n  u.apellido      AS profesional_apellido,\n  u.email         AS profesional_email\nFROM   triajes t\nJOIN   pacientes p  ON p.id = t.paciente_id\nJOIN   usuarios  u  ON u.id = t.usuario_id\nWHERE  t.id = '{{ $json.triaje_id }}'",
+        "query": "SELECT\n  t.id                AS triaje_id,\n  t.fecha_triaje,\n  t.motivo_consulta,\n  t.nivel_triaje,\n  t.descripcion_nivel,\n  t.estado,\n  t.temperatura_c,\n  t.presion_sistolica,\n  t.presion_diastolica,\n  t.frecuencia_cardiaca,\n  t.frecuencia_resp,\n  t.saturacion_o2,\n  t.peso_kg,\n  t.talla_cm,\n  t.escala_dolor,\n  t.observaciones,\n  p.nombres           AS paciente_nombres,\n  p.apellidos         AS paciente_apellidos,\n  p.fecha_nacimiento  AS paciente_fecha_nacimiento,\n  EXTRACT(YEAR FROM AGE(p.fecha_nacimiento))::int AS paciente_edad,\n  p.sexo              AS paciente_sexo,\n  p.documento_tipo,\n  p.documento_numero,\n  p.telefono          AS paciente_telefono,\n  p.email             AS paciente_email,\n  p.direccion         AS paciente_direccion,\n  p.grupo_sanguineo,\n  p.alergias_conocidas,\n  u.nombre            AS profesional_nombre,\n  u.apellido          AS profesional_apellido,\n  u.email             AS profesional_email,\n  u.rol               AS profesional_rol,\n  r.nivel_sugerido    AS ia_nivel_sugerido,\n  r.confianza         AS ia_confianza,\n  r.diagnostico_prov  AS ia_diagnostico,\n  r.recomendaciones   AS ia_recomendaciones,\n  r.modelo_version    AS ia_modelo\nFROM   triajes t\nJOIN   pacientes p  ON p.id = t.paciente_id\nJOIN   usuarios  u  ON u.id = t.usuario_id\nLEFT JOIN resultados_ia r ON r.triaje_id = t.id\nWHERE  t.id = '{{ $json.body.triaje_id }}'",
         "additionalFields": {}
       },
       "id": "a1b2c3d4-0001-0001-0001-000000000003",
@@ -66,7 +66,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const item = $input.first().json;\nconst nivel = item.nivel_triaje === 1 ? '🔴 CRITICO' : '🟠 ALTO';\nconst fecha = new Date(item.fecha_triaje).toLocaleString('es-PE');\n\nconst asunto = `[ALERTA TRIAGE] Nivel ${nivel} - ${item.paciente_nombres} ${item.paciente_apellidos}`;\n\nconst cuerpo = `\nALERTA DE TRIAJE - ATENCIÓN PRIORITARIA\n${'='.repeat(50)}\n\nNIVEL DE URGENCIA : ${nivel}\nDESCRIPCIÓN       : ${item.descripcion_nivel}\nFECHA Y HORA      : ${fecha}\n\n--- PACIENTE ---\nNombre    : ${item.paciente_nombres} ${item.paciente_apellidos}\nDocumento : ${item.documento_tipo} ${item.documento_numero}\nTeléfono  : ${item.paciente_telefono || 'No registrado'}\nGrupo Sanguíneo : ${item.grupo_sanguineo || 'No registrado'}\nAlergias  : ${item.alergias_conocidas || 'Sin alergias conocidas'}\n\n--- SIGNOS VITALES ---\nP. Arterial : ${item.presion_sistolica}/${item.presion_diastolica} mmHg\nFrec. Card. : ${item.frecuencia_cardiaca} lpm\nTemperatura : ${item.temperatura_c} °C\nSat. O₂     : ${item.saturacion_o2} %\nDolor       : ${item.escala_dolor}/10\n\n--- MOTIVO DE CONSULTA ---\n${item.motivo_consulta}\n\n--- PROFESIONAL A CARGO ---\n${item.profesional_nombre} ${item.profesional_apellido}\n${item.profesional_email}\n\nID Triaje: ${item.triaje_id}\nSistema: Triaje Clínico IA\n`;\n\nreturn [{ json: { ...item, asunto, cuerpo } }];"
+        "jsCode": "const item = $input.first().json;\n\nconst fmt = (v, dflt) => (v === null || v === undefined || v === '') ? (dflt || 'No registrado') : v;\nconst nivelTag = item.nivel_triaje === 1 ? '🔴 CRÍTICO (Nivel 1)' : '🟠 ALTO (Nivel 2)';\nconst sexoFull = { M: 'Masculino', F: 'Femenino', O: 'Otro' }[item.paciente_sexo] || 'No especificado';\nconst fechaTriaje = new Date(item.fecha_triaje).toLocaleString('es-PE', { dateStyle: 'full', timeStyle: 'short' });\nconst fechaNac = item.paciente_fecha_nacimiento ? new Date(item.paciente_fecha_nacimiento).toLocaleDateString('es-PE') : 'No registrada';\n\nlet imc = 'No calculable';\nif (item.peso_kg && item.talla_cm) {\n  const tallaM = Number(item.talla_cm) / 100;\n  imc = (Number(item.peso_kg) / (tallaM * tallaM)).toFixed(1) + ' kg/m²';\n}\n\nconst asunto = `[ALERTA TRIAJE] ${nivelTag} — ${item.paciente_nombres} ${item.paciente_apellidos}`;\n\nconst sep = '═'.repeat(60);\nconst subsep = '─'.repeat(60);\n\nconst iaSeccion = item.ia_diagnostico ? `\n${subsep}\n🤖 EVALUACIÓN DE IA\n${subsep}\nNivel sugerido  : ${item.ia_nivel_sugerido}/5\nConfianza       : ${item.ia_confianza ? (Number(item.ia_confianza) * 100).toFixed(1) + '%' : 'N/A'}\nModelo          : ${fmt(item.ia_modelo)}\n\nDiagnóstico provisional:\n${item.ia_diagnostico}\n\nRecomendaciones:\n${fmt(item.ia_recomendaciones, 'Sin recomendaciones específicas')}\n` : '';\n\nconst obsSeccion = item.observaciones ? `\n\nObservaciones adicionales:\n${item.observaciones}` : '';\n\nconst cuerpo = `\n${sep}\n  🚨 ALERTA DE TRIAJE — ATENCIÓN PRIORITARIA REQUERIDA\n${sep}\n\nNivel de urgencia : ${nivelTag}\nDescripción       : ${fmt(item.descripcion_nivel)}\nEstado            : ${fmt(item.estado)}\nFecha y hora      : ${fechaTriaje}\n\n${subsep}\n👤 DATOS DEL PACIENTE\n${subsep}\nNombre completo : ${item.paciente_nombres} ${item.paciente_apellidos}\nDocumento       : ${item.documento_tipo} ${item.documento_numero}\nEdad            : ${fmt(item.paciente_edad)} años\nSexo            : ${sexoFull}\nFecha nacimiento: ${fechaNac}\nTeléfono        : ${fmt(item.paciente_telefono)}\nEmail           : ${fmt(item.paciente_email)}\nDirección       : ${fmt(item.paciente_direccion)}\nGrupo sanguíneo : ${fmt(item.grupo_sanguineo)}\n\n⚠️ ALERGIAS CONOCIDAS:\n${fmt(item.alergias_conocidas, '✅ Sin alergias registradas')}\n\n${subsep}\n📋 MOTIVO DE CONSULTA Y SÍNTOMAS\n${subsep}\n${item.motivo_consulta}${obsSeccion}\n\n${subsep}\n💓 SIGNOS VITALES\n${subsep}\nPresión arterial    : ${fmt(item.presion_sistolica)}/${fmt(item.presion_diastolica)} mmHg\nFrecuencia cardíaca : ${fmt(item.frecuencia_cardiaca)} lpm\nFrecuencia respir.  : ${fmt(item.frecuencia_resp)} rpm\nTemperatura         : ${fmt(item.temperatura_c)} °C\nSaturación O₂       : ${fmt(item.saturacion_o2)} %\nEscala de dolor     : ${fmt(item.escala_dolor)}/10\nPeso                : ${fmt(item.peso_kg)} kg\nTalla               : ${fmt(item.talla_cm)} cm\nIMC                 : ${imc}\n${iaSeccion}\n${subsep}\n👨‍⚕️ PROFESIONAL A CARGO\n${subsep}\n${item.profesional_nombre} ${item.profesional_apellido} (${fmt(item.profesional_rol)})\n${item.profesional_email}\n\n${sep}\nID del triaje : ${item.triaje_id}\nGenerado por  : Sistema Triaje Clínico IA\n${sep}\n`;\n\nreturn [{ json: { ...item, asunto, cuerpo } }];"
       },
       "id": "a1b2c3d4-0001-0001-0001-000000000004",
       "name": "Formatear Alerta",
@@ -79,10 +79,10 @@
         "fromEmail": "={{ $env.SMTP_FROM }}",
         "toEmail": "={{ $env.ALERT_EMAIL_TO }}",
         "subject": "={{ $json.asunto }}",
-        "emailType": "text",
-        "message": "={{ $json.cuerpo }}",
+        "emailFormat": "text",
+        "text": "={{ $json.cuerpo }}",
         "options": {
-          "ccEmail": "={{ $env.ALERT_EMAIL_CC }}"
+          "ccAddress": "={{ $env.ALERT_EMAIL_CC }}"
         }
       },
       "id": "a1b2c3d4-0001-0001-0001-000000000005",
@@ -137,35 +137,28 @@
   ],
   "connections": {
     "Webhook Triaje": {
-      "main": [
-        [{ "node": "Es Critico o Alto?", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Es Critico o Alto?", "type": "main", "index": 0 }]]
     },
     "Es Critico o Alto?": {
       "main": [
         [{ "node": "Obtener Detalle Triaje", "type": "main", "index": 0 }],
-        [{ "node": "Nivel No Urgente",       "type": "main", "index": 0 }]
+        [{ "node": "Nivel No Urgente", "type": "main", "index": 0 }]
       ]
     },
     "Obtener Detalle Triaje": {
-      "main": [
-        [{ "node": "Formatear Alerta", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Formatear Alerta", "type": "main", "index": 0 }]]
     },
     "Formatear Alerta": {
-      "main": [
-        [{ "node": "Enviar Alerta Email", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Enviar Alerta Email", "type": "main", "index": 0 }]]
     },
     "Enviar Alerta Email": {
-      "main": [
-        [{ "node": "Registrar Auditoria", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Registrar Auditoria", "type": "main", "index": 0 }]]
     },
     "Registrar Auditoria": {
-      "main": [
-        [{ "node": "Responder OK", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Responder OK", "type": "main", "index": 0 }]]
+    },
+    "Nivel No Urgente": {
+      "main": [[{ "node": "Responder OK", "type": "main", "index": 0 }]]
     }
   },
   "active": false,

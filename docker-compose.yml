@@ -62,6 +62,13 @@ services:
       DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
       WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
       MOCK_HCE_BASE_URL: http://host.docker.internal:8100
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      SMTP_FROM: ${SMTP_FROM:-alertas@triage-ia.local}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-jeanmpachecof@gmail.com}
+      ALERT_EMAIL_CC: ${ALERT_EMAIL_CC:-}
+      REPORT_EMAIL_TO: ${REPORT_EMAIL_TO:-jeanmpachecof@gmail.com}
+      TZ: America/Lima
+      GENERIC_TIMEZONE: America/Lima
     ports:
       - "${N8N_PORT:-5678}:5678"
     volumes:

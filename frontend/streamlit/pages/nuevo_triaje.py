@@ -32,6 +32,8 @@ from utils import (
     usuario_activo,
     set_custom_css,
     mostrar_sidebar,
+    n8n_sincronizar_hce,
+    n8n_alerta_critica,
 )
 
 # -----------------------------------------------------------------------------
@@ -607,6 +609,26 @@ if resultado:
                         registro_id=triaje_id,
                         mensaje=f"Triaje guardado con nivel IA: {nivel}",
                     )
+
+                    # ── Disparar workflows de n8n ──────────────────────────
+                    nivel_num = _NIVEL_TRIAJE_NUM.get(nivel, 3)
+
+                    # Workflow 1: Sincronización con HCE (siempre)
+                    sync_ok = n8n_sincronizar_hce(triaje_id)
+
+                    # Workflow 2: Alerta crítica (solo si nivel 1 o 2)
+                    alerta_ok = n8n_alerta_critica(triaje_id, nivel_num)
+
+                    # Feedback visual (informativo, no bloquea)
+                    if sync_ok:
+                        st.toast("🔗 n8n: Sincronización HCE iniciada", icon="✅")
+                    else:
+                        st.toast("⚠️ n8n: Sincronización HCE no disponible", icon="ℹ️")
+
+                    if alerta_ok:
+                        st.toast("🚨 n8n: Alerta crítica enviada", icon="🚨")
+                    # ── Fin n8n ────────────────────────────────────────────
+
                     st.session_state.triaje_guardado = True
                     st.session_state.triaje_id_guardado = triaje_id
                     st.rerun()
